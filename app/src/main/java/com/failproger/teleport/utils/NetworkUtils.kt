@@ -1,4 +1,4 @@
-package com.failproger.teleport
+package com.failproger.teleport.utils
 
 import java.net.InetAddress
 import java.net.NetworkInterface

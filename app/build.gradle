@@ -1,5 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+
     id 'org.jetbrains.kotlin.plugin.serialization'
 }
 
@@ -9,9 +11,7 @@ android {
 
     defaultConfig {
         applicationId "com.failproger.teleport"
-        minSdk 24
-        //noinspection OldTargetApi
-        targetSdk 36
+        minSdk 26
         versionCode 1
         versionName "1.0"
 
@@ -30,6 +30,10 @@ android {
         targetCompatibility JavaVersion.VERSION_11
     }
 
+    buildFeatures {
+        compose true
+    }
+
     packagingOptions {
         exclude 'META-INF/INDEX.LIST'
         exclude 'META-INF/DEPENDENCIES'
@@ -38,21 +42,38 @@ android {
 }
 
 dependencies {
-    implementation libs.androidx.appcompat
+    implementation platform(libs.androidx.compose.bom)
+    implementation libs.androidx.activity.compose
+    implementation libs.androidx.compose.material3
+    implementation libs.androidx.compose.ui
+    implementation libs.androidx.compose.ui.graphics
+    implementation libs.androidx.compose.ui.tooling.preview
     implementation libs.androidx.core.ktx
-    implementation libs.material
+    implementation libs.androidx.lifecycle.runtime.ktx
     testImplementation libs.junit
+    implementation libs.androidx.appcompat
+    implementation libs.material
+    androidTestImplementation platform(libs.androidx.compose.bom)
+    androidTestImplementation libs.androidx.compose.ui.test.junit4
     androidTestImplementation libs.androidx.espresso.core
     androidTestImplementation libs.androidx.junit
+    debugImplementation libs.androidx.compose.ui.test.manifest
+    debugImplementation libs.androidx.compose.ui.tooling
 
-    implementation "io.ktor:ktor-server-core:2.3.10"
-    implementation "io.ktor:ktor-server-netty:2.3.10"
-    implementation "io.ktor:ktor-server-html-builder:2.3.10"
-    implementation "io.ktor:ktor-server-content-negotiation:2.3.10"
-    implementation "io.ktor:ktor-serialization-kotlinx-json:2.3.10"
+    implementation "androidx.lifecycle:lifecycle-viewmodel-compose"
+    implementation 'androidx.compose.material:material-icons-extended'
 
-    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
-    implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3"
+    implementation platform('io.ktor:ktor-bom:3.5.1')
+    implementation "io.ktor:ktor-server-core"
+    implementation "io.ktor:ktor-server-netty"
+    implementation "io.ktor:ktor-server-html-builder"
+    implementation "io.ktor:ktor-server-content-negotiation"
+    implementation "io.ktor:ktor-serialization-kotlinx-json"
+    implementation "io.ktor:ktor-server-partial-content"
 
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
+    implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0"
+
+    implementation 'com.google.zxing:core:3.5.4'
     implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
 }

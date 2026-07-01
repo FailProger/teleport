@@ -1,13 +1,26 @@
-package com.failproger.teleport
+package com.failproger.teleport.server
 
-import android.app.*
+import android.R
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
-import kotlinx.coroutines.*
+import com.failproger.teleport.data.FileInfo
+import com.failproger.teleport.utils.NetworkUtils
+import com.failproger.teleport.ui.NotificationReceiverActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.UUID
 
 class ClipboardService : Service() {
 
@@ -16,37 +29,55 @@ class ClipboardService : Service() {
     private lateinit var clipboard: ClipboardManager
     private var cachedText: String = ""
 
+    // Хранилище файлов
+    private val fileMap = mutableMapOf<String, File>()
+
     companion object {
         private const val NOTIFICATION_ID = 1001
         private const val CHANNEL_ID = "clipboard_channel"
         private const val PORT = 8080
         const val ACTION_SEND_TEXT = "SEND_TEXT"
         const val EXTRA_TEXT = "extra_text"
+        const val ACTION_ADD_FILE = "ADD_FILE"
+        const val EXTRA_FILE_PATH = "file_path"
     }
 
     override fun onCreate() {
         super.onCreate()
-        clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
 
         try {
             val clip = clipboard.primaryClip
             if (clip != null && clip.itemCount > 0) {
                 cachedText = clip.getItemAt(0)?.text?.toString() ?: ""
             }
-        } catch (_: Exception) { /* игнорируем */ }
+        } catch (_: Exception) { }
 
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, createNotification())
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_SEND_TEXT) {
-            val text = intent.getStringExtra(EXTRA_TEXT)
-            if (!text.isNullOrEmpty()) {
-                cachedText = text
-                updateNotification("Отправлено: $text")
+        when (intent?.action) {
+            ACTION_SEND_TEXT -> {
+                val text = intent.getStringExtra(EXTRA_TEXT)
+                if (!text.isNullOrEmpty()) {
+                    cachedText = text
+                    updateNotification("Отправлено: $text")
+                }
+                return START_STICKY
             }
-            return START_STICKY
+            ACTION_ADD_FILE -> {
+                val path = intent.getStringExtra(EXTRA_FILE_PATH)
+                if (!path.isNullOrEmpty()) {
+                    val file = File(path)
+                    if (file.exists()) {
+                        val uuid = addFile(file)
+                        updateNotification("Файл добавлен: ${file.name}")
+                    }
+                }
+                return START_STICKY
+            }
         }
 
         if (serverJob == null || serverJob?.isActive == false) {
@@ -70,14 +101,35 @@ class ClipboardService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    // --- Текст ---
     fun getCachedText(): String = cachedText
-
     fun updateCachedText(text: String) {
-        if (text.isNotEmpty()) {
-            cachedText = text
-        }
+        if (text.isNotEmpty()) cachedText = text
     }
 
+    // --- Файлы ---
+    fun addFile(sourceFile: File): String {
+        val uuid = UUID.randomUUID().toString()
+        val destFile = File(filesDir, uuid)
+        sourceFile.copyTo(destFile, overwrite = true)
+        fileMap[uuid] = destFile
+        // Если файл временный – удаляем исходный
+        sourceFile.delete()
+        return uuid
+    }
+
+    fun getFile(uuid: String): File? = fileMap[uuid]
+
+    fun getFileList(): List<FileInfo> = fileMap.map { (uuid, file) ->
+        FileInfo(uuid, file.name, file.length())
+    }
+
+    fun removeFile(uuid: String): Boolean {
+        val file = fileMap.remove(uuid)
+        return file?.delete() ?: false
+    }
+
+    // --- Уведомления ---
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
@@ -103,8 +155,8 @@ class ClipboardService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Clipboard Bridge активен")
             .setContentText("Сервер на http://$ip:$PORT")
-            .setSmallIcon(android.R.drawable.ic_menu_share)
-            .addAction(android.R.drawable.ic_menu_send, "Отправить текст", pendingIntent)
+            .setSmallIcon(R.drawable.ic_menu_share)
+            .addAction(R.drawable.ic_menu_send, "Отправить текст", pendingIntent)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
     }
@@ -113,7 +165,7 @@ class ClipboardService : Service() {
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Clipboard Bridge")
             .setContentText(message)
-            .setSmallIcon(android.R.drawable.ic_menu_share)
+            .setSmallIcon(R.drawable.ic_menu_share)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
         val manager = getSystemService(NotificationManager::class.java)
