@@ -31,7 +31,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.failproger.teleport.qr.QRCodeGenerator
 import com.failproger.teleport.ui.components.background.WavesAnimation
-import com.failproger.teleport.ui.components.bottom.ModeSelector
+import com.failproger.teleport.ui.components.common.AddressInfoLine
+import com.failproger.teleport.ui.components.common.QrDialog
 import com.failproger.teleport.ui.components.drawer.SheetContent
 import kotlin.math.roundToInt
 
@@ -45,7 +46,8 @@ fun MainScreen(viewModel: MainViewModel = viewModel()) {
     val statusText by viewModel.statusText.collectAsState()
     val ipAddress by viewModel.ipAddress.collectAsState()
     val clipboardText by viewModel.clipboardText.collectAsState()
-    val selectedMode by viewModel.selectedMode.collectAsState()
+    var showQrDialog by remember { mutableStateOf(false) }
+    var qrUrl by remember { mutableStateOf("") }
 
     // Auto generate QR-code from clipboardText
     var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -78,8 +80,8 @@ fun MainScreen(viewModel: MainViewModel = viewModel()) {
 
     BoxWithConstraints {
         val maxHeight = constraints.maxHeight.toFloat()
-        val collapsedOffset = maxHeight * 0.85f
-        val expandedOffset = maxHeight * 0.15f
+        val collapsedOffset = maxHeight * 0.90f
+        val expandedOffset = maxHeight * 0.35f
 
         val drawerState = remember {
             AnchoredDraggableState(
@@ -145,13 +147,17 @@ fun MainScreen(viewModel: MainViewModel = viewModel()) {
                     .background(
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                Color(0xFF242A3F),
+                                if (serverRunning && ipAddress != null) Color(0xFF242A3F) else Color(
+                                    0xFF522424
+                                ),
                                 Color.Black
                             )
                         )
                     )
             ) {
-                WavesAnimation()
+                if (serverRunning && ipAddress != null) {
+                    WavesAnimation()
+                }
 
                 Column(
                     modifier = Modifier
@@ -171,11 +177,13 @@ fun MainScreen(viewModel: MainViewModel = viewModel()) {
                     Spacer(modifier = Modifier.height(8.dp))
 
                     if (serverRunning && ipAddress != null) {
-                        Text(
-                            text = "IP: $ipAddress : 8080",
-                            color = Color(0xFF6CFFA0),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium
+                        AddressInfoLine(
+                            ip = ipAddress,
+                            domain = "my-phone.local",
+                            onQrClick = { url ->
+                                qrUrl = url
+                                showQrDialog = true
+                            }
                         )
 
                         Spacer(modifier = Modifier.height(24.dp))
@@ -186,8 +194,8 @@ fun MainScreen(viewModel: MainViewModel = viewModel()) {
                             border = BorderStroke(width = 2.dp, color = Color.White)
                         ) {
                             Icon(Icons.Default.AttachFile, contentDescription = null, tint = Color.White)
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(text = "File", color = Color.White)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(text = "Файл", color = Color.White)
                         }
                     } else {
                         Text(
@@ -247,25 +255,13 @@ fun MainScreen(viewModel: MainViewModel = viewModel()) {
                     }
                 }
             }
+        }
 
-            // Method menu
-            val alpha by animateFloatAsState(
-                targetValue = if (drawerState.targetValue == DragState.Collapsed) 1f else 0f,
-                animationSpec = tween(300)
+        if (showQrDialog) {
+            QrDialog(
+                url = qrUrl,
+                onDismiss = { showQrDialog = false }
             )
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(16.dp)
-                    .fillMaxWidth()
-                    .alpha(alpha),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                ModeSelector(
-                    selectedMode = selectedMode,
-                    onModeSelected = { viewModel.setMode(it) }
-                )
-            }
         }
     }
 }

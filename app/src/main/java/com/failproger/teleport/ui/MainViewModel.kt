@@ -7,14 +7,13 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
-import com.failproger.teleport.models.ConnectionMode
 import com.failproger.teleport.server.ClipboardService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.io.InputStream
-import kotlin.io.copyTo   // Явный импорт расширения
+import kotlin.io.copyTo
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -29,12 +28,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _clipboardText = MutableStateFlow("")
     val clipboardText: StateFlow<String> = _clipboardText.asStateFlow()
-
-    private val _selectedMode = MutableStateFlow(ConnectionMode.WIFI)
-    val selectedMode: StateFlow<ConnectionMode> = _selectedMode.asStateFlow()
-
-    private val _isSheetExpanded = MutableStateFlow(false)
-    val isSheetExpanded: StateFlow<Boolean> = _isSheetExpanded.asStateFlow()
 
     private val clipboardManager = getApplication<Application>().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     private var clipboardListener: ClipboardManager.OnPrimaryClipChangedListener? = null
@@ -75,15 +68,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateClipboardTextDirectly(text: String) {
         _clipboardText.value = text
-    }
-
-    fun setMode(mode: ConnectionMode) {
-        _selectedMode.value = mode
-        if (mode == ConnectionMode.HOTSPOT) {
-            _statusText.value = "Режим Hotspot"
-        } else {
-            _statusText.value = "Режим Wi-Fi"
-        }
     }
 
     fun sendTextToPC(text: String) {

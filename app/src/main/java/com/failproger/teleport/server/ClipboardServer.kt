@@ -23,11 +23,12 @@ import java.util.Base64
 @Serializable
 data class FileUploadRequest(
     val name: String,
-    val data: String // base64
+    val data: String
 )
 
 class ClipboardServer {
     private var engine: EmbeddedServer<*, *>? = null
+    private var mdnsRegistrar: MdnsRegistrar? = null
 
     suspend fun start(ip: String, port: Int, clipboard: ClipboardManager, context: Context, service: ClipboardService) {
         engine = embeddedServer(Netty, host = ip, port = port) {
@@ -108,10 +109,17 @@ class ClipboardServer {
                 }
             }
         }.apply { start(wait = false) }
+
+        mdnsRegistrar = MdnsRegistrar(context).apply {
+            register("my-phone", port = port)
+        }
     }
 
     fun stop() {
         engine?.stop(1000, 1000)
         engine = null
+
+        mdnsRegistrar?.unregister()
+        mdnsRegistrar = null
     }
 }
