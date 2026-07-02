@@ -34,7 +34,9 @@ import com.failproger.teleport.ui.components.background.WavesAnimation
 import com.failproger.teleport.ui.components.common.AddressInfoLine
 import com.failproger.teleport.ui.components.common.QrDialog
 import com.failproger.teleport.ui.components.drawer.SheetContent
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
 
 enum class DragState { Collapsed, Expanded }
 
@@ -59,19 +61,6 @@ fun MainScreen(viewModel: MainViewModel = viewModel()) {
         }
     }
 
-    // Manual update QR-code
-    val refreshQR = {
-        val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clip = clipboardManager.primaryClip
-        val text = if (clip != null && clip.itemCount > 0) {
-            clip.getItemAt(0)?.text?.toString() ?: ""
-        } else {
-            ""
-        }
-        viewModel.updateClipboardTextDirectly(text)
-        Toast.makeText(context, "QR обновлён", Toast.LENGTH_SHORT).show()
-    }
-
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
@@ -81,7 +70,7 @@ fun MainScreen(viewModel: MainViewModel = viewModel()) {
     BoxWithConstraints {
         val maxHeight = constraints.maxHeight.toFloat()
         val collapsedOffset = maxHeight * 0.90f
-        val expandedOffset = maxHeight * 0.35f
+        val expandedOffset = maxHeight * 0.29f
 
         val drawerState = remember {
             AnchoredDraggableState(
@@ -97,18 +86,16 @@ fun MainScreen(viewModel: MainViewModel = viewModel()) {
             )
         }
 
-        // Update QR-code when open drawer
-        LaunchedEffect(drawerState.targetValue) {
-            if (drawerState.targetValue == DragState.Expanded) {
-                val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                val clip = clipboardManager.primaryClip
-                val text = if (clip != null && clip.itemCount > 0) {
-                    clip.getItemAt(0)?.text?.toString() ?: ""
-                } else {
-                    ""
-                }
-                if (text != clipboardText) {
-                    viewModel.updateClipboardTextDirectly(text)
+        // Check drawer position (close/open)
+        val isExpanded by remember { derivedStateOf { drawerState.targetValue == DragState.Expanded } }
+
+        // Sometimes update QR-code when drawer is open
+        LaunchedEffect(isExpanded) {
+            if (isExpanded) {
+                refreshClipboardText(context, viewModel)
+                while (true) {
+                    delay(1.seconds)
+                    refreshClipboardText(context, viewModel)
                 }
             }
         }
@@ -248,8 +235,7 @@ fun MainScreen(viewModel: MainViewModel = viewModel()) {
                         ) {
                             SheetContent(
                                 clipboardText = clipboardText,
-                                qrBitmap = qrBitmap,
-                                onRefreshQR = refreshQR
+                                qrBitmap = qrBitmap
                             )
                         }
                     }
@@ -263,5 +249,18 @@ fun MainScreen(viewModel: MainViewModel = viewModel()) {
                 onDismiss = { showQrDialog = false }
             )
         }
+    }
+}
+
+private fun refreshClipboardText(context: Context, viewModel: MainViewModel) {
+    val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    val clip = clipboardManager.primaryClip
+    val text = if (clip != null && clip.itemCount > 0) {
+        clip.getItemAt(0)?.text?.toString() ?: ""
+    } else {
+        ""
+    }
+    if (text != viewModel.clipboardText.value) {
+        viewModel.updateClipboardTextDirectly(text)
     }
 }
