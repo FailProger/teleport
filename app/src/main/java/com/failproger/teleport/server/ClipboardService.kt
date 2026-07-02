@@ -7,7 +7,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
@@ -29,7 +28,6 @@ class ClipboardService : Service() {
     private lateinit var clipboard: ClipboardManager
     private var cachedText: String = ""
 
-    // Хранилище файлов
     private val fileMap = mutableMapOf<String, File>()
 
     companion object {
@@ -80,11 +78,23 @@ class ClipboardService : Service() {
             }
         }
 
+        // Если сервер уже запущен – ничего не делаем
+        if (server.isRunning()) {
+            return START_STICKY
+        }
+
+        // Если сервер не запущен и нет активной корутины – запускаем
         if (serverJob == null || serverJob?.isActive == false) {
             serverJob = CoroutineScope(Dispatchers.IO).launch {
                 val ip = NetworkUtils.getLocalIpAddress()
                 if (ip != null) {
-                    server.start(ip, PORT, clipboard, applicationContext, this@ClipboardService)
+                    try {
+                        server.start(ip, PORT, clipboard, applicationContext, this@ClipboardService)
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                        // Если запуск не удался, останавливаем сервис
+                        stopSelf()
+                    }
                 } else {
                     stopSelf()
                 }
@@ -101,35 +111,29 @@ class ClipboardService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    // --- Текст ---
     fun getCachedText(): String = cachedText
     fun updateCachedText(text: String) {
         if (text.isNotEmpty()) cachedText = text
     }
 
-    // --- Файлы ---
     fun addFile(sourceFile: File): String {
         val uuid = UUID.randomUUID().toString()
         val destFile = File(filesDir, uuid)
         sourceFile.copyTo(destFile, overwrite = true)
         fileMap[uuid] = destFile
-        // Если файл временный – удаляем исходный
         sourceFile.delete()
         return uuid
     }
 
     fun getFile(uuid: String): File? = fileMap[uuid]
-
     fun getFileList(): List<FileInfo> = fileMap.map { (uuid, file) ->
         FileInfo(uuid, file.name, file.length())
     }
-
     fun removeFile(uuid: String): Boolean {
         val file = fileMap.remove(uuid)
         return file?.delete() ?: false
     }
 
-    // --- Уведомления ---
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
