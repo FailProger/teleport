@@ -83,7 +83,6 @@ fun SheetContent(
                     color = Color.White,
                     fontSize = 14.sp,
                     modifier = Modifier
-                        .fillMaxSize()
                         .verticalScroll(scrollState)
                         .padding(vertical = 12.dp, horizontal = 12.dp)
                 )

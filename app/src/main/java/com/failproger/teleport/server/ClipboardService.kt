@@ -29,15 +29,27 @@ class ClipboardService : Service() {
     private var cachedText: String = ""
 
     private val fileMap = mutableMapOf<String, File>()
+    private val fileNames = mutableMapOf<String, String>() // uuid -> original name
 
     companion object {
         private const val NOTIFICATION_ID = 1001
         private const val CHANNEL_ID = "clipboard_channel"
-        private const val PORT = 8080
+        private const val PORT = 8443
         const val ACTION_SEND_TEXT = "SEND_TEXT"
         const val EXTRA_TEXT = "extra_text"
         const val ACTION_ADD_FILE = "ADD_FILE"
         const val EXTRA_FILE_PATH = "file_path"
+        const val EXTRA_FILE_NAME = "extra_file_name"  // новое
+    }
+
+    fun addFile(sourceFile: File, originalName: String? = null): String {
+        val uuid = UUID.randomUUID().toString()
+        val destFile = File(filesDir, uuid)
+        sourceFile.copyTo(destFile, overwrite = true)
+        fileMap[uuid] = destFile
+        fileNames[uuid] = originalName ?: sourceFile.name
+        sourceFile.delete()
+        return uuid
     }
 
     override fun onCreate() {
@@ -67,11 +79,12 @@ class ClipboardService : Service() {
             }
             ACTION_ADD_FILE -> {
                 val path = intent.getStringExtra(EXTRA_FILE_PATH)
+                val name = intent.getStringExtra(EXTRA_FILE_NAME)   // получаем имя
                 if (!path.isNullOrEmpty()) {
                     val file = File(path)
                     if (file.exists()) {
-                        val uuid = addFile(file)
-                        updateNotification("Файл добавлен: ${file.name}")
+                        val uuid = addFile(file, name)  // передаём имя
+                        updateNotification("Файл добавлен: ${name ?: file.name}")
                     }
                 }
                 return START_STICKY
@@ -126,11 +139,15 @@ class ClipboardService : Service() {
     }
 
     fun getFile(uuid: String): File? = fileMap[uuid]
+
     fun getFileList(): List<FileInfo> = fileMap.map { (uuid, file) ->
-        FileInfo(uuid, file.name, file.length())
+        val originalName = fileNames[uuid] ?: file.name
+        FileInfo(uuid, originalName, file.length())
     }
+
     fun removeFile(uuid: String): Boolean {
         val file = fileMap.remove(uuid)
+        fileNames.remove(uuid)
         return file?.delete() ?: false
     }
 
@@ -138,7 +155,7 @@ class ClipboardService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Clipboard Bridge",
+                "Teleport",
                 NotificationManager.IMPORTANCE_HIGH
             )
             val manager = getSystemService(NotificationManager::class.java)
@@ -157,8 +174,8 @@ class ClipboardService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Clipboard Bridge активен")
-            .setContentText("Сервер на http://$ip:$PORT")
+            .setContentTitle("Teleport активен")
+            .setContentText("Сервер на https://$ip:$PORT")
             .setSmallIcon(R.drawable.ic_menu_share)
             .addAction(R.drawable.ic_menu_send, "Отправить текст", pendingIntent)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -167,7 +184,7 @@ class ClipboardService : Service() {
 
     private fun updateNotification(message: String) {
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Clipboard Bridge")
+            .setContentTitle("Teleport")
             .setContentText(message)
             .setSmallIcon(R.drawable.ic_menu_share)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

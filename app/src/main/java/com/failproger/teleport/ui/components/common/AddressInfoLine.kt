@@ -49,14 +49,14 @@ fun AddressInfoLine(
                 }
         ) {
             Text(
-                text = "$currentAddress : 8080",
+                text = "$currentAddress : 8443",
                 color = Color(0xFF6CFFA0),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Medium
             )
             IconButton(
                 onClick = {
-                    val url = "http://$ip:8080"
+                    val url = "https://$ip:8443"
                     onQrClick(url)
                 },
                 modifier = Modifier.size(40.dp)

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.io.InputStream
 import kotlin.io.copyTo
+import android.provider.OpenableColumns
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -70,18 +71,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _clipboardText.value = text
     }
 
-    fun sendTextToPC(text: String) {
-        if (text.isNotEmpty()) {
-            val context = getApplication<Application>()
-            val intent = Intent(context, ClipboardService::class.java).apply {
-                action = ClipboardService.ACTION_SEND_TEXT
-                putExtra(ClipboardService.EXTRA_TEXT, text)
-            }
-            context.startService(intent)
-            Toast.makeText(context, "Текст отправлен на ПК", Toast.LENGTH_SHORT).show()
-        }
-    }
-
     fun attachFile(uri: Uri) {
         val context = getApplication<Application>()
         try {
@@ -90,21 +79,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val tempFile = File(context.cacheDir, "temp_${System.currentTimeMillis()}")
                 inputStream.use { input ->
                     tempFile.outputStream().use { output ->
-                        input.copyTo(output)   // работает благодаря импорту kotlin.io.copyTo
+                        input.copyTo(output)
                     }
                 }
+                val originalName = getFileNameFromUri(context, uri) ?: tempFile.name
                 val intent = Intent(context, ClipboardService::class.java).apply {
                     action = ClipboardService.ACTION_ADD_FILE
                     putExtra(ClipboardService.EXTRA_FILE_PATH, tempFile.absolutePath)
+                    putExtra(ClipboardService.EXTRA_FILE_NAME, originalName)   // передаём имя
                 }
                 context.startService(intent)
                 Toast.makeText(context, "Файл отправлен на ПК", Toast.LENGTH_SHORT).show()
-            } else {
-                Toast.makeText(context, "Не удалось прочитать файл", Toast.LENGTH_SHORT).show()
             }
         } catch (e: Exception) {
             Toast.makeText(context, "Ошибка: ${e.message}", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun getFileNameFromUri(context: Context, uri: Uri): String? {
+        var fileName: String? = null
+        if (uri.scheme == "content") {
+            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (nameIndex != -1) {
+                        fileName = cursor.getString(nameIndex)
+                    }
+                }
+            }
+        }
+        if (fileName == null) {
+            fileName = uri.path?.let { File(it).name }
+        }
+        return fileName
     }
 
     override fun onCleared() {

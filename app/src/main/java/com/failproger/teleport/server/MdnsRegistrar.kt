@@ -9,7 +9,7 @@ class MdnsRegistrar(private val context: Context) {
     private var nsdManager: NsdManager? = null
     private var registrationListener: NsdManager.RegistrationListener? = null
 
-    fun register(serviceName: String = "my-phone", port: Int = 8080) {
+    fun register(serviceName: String = "my-phone", port: Int = 8443) {
         nsdManager = context.getSystemService(Context.NSD_SERVICE) as NsdManager
         val serviceInfo = NsdServiceInfo().apply {
             this.serviceName = serviceName

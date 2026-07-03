@@ -3,21 +3,24 @@ package com.failproger.teleport.server
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.util.Log
 import com.failproger.teleport.data.TextRequest
+import io.ktor.http.*
 import io.ktor.server.application.*
-import io.ktor.server.response.*
-import io.ktor.server.routing.*
 import io.ktor.server.engine.*
 import io.ktor.server.netty.Netty
-import io.ktor.http.*
-import io.ktor.server.request.receive
+import io.ktor.server.netty.NettyApplicationEngine
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.serialization.kotlinx.json.json
-import kotlinx.serialization.json.Json
 import io.ktor.server.plugins.partialcontent.PartialContent
+import io.ktor.server.request.receive
+import io.ktor.server.response.*
+import io.ktor.server.routing.*
+import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.Base64
+import java.util.concurrent.TimeUnit
 
 @Serializable
 data class FileUploadRequest(
@@ -26,24 +29,40 @@ data class FileUploadRequest(
 )
 
 class ClipboardServer {
-    private var engine: EmbeddedServer<*, *>? = null
+    private var engine: EmbeddedServer<NettyApplicationEngine, NettyApplicationEngine.Configuration>? = null
     private var mdnsRegistrar: MdnsRegistrar? = null
 
     @Volatile
     private var isRunning = false
 
-    suspend fun start(ip: String, port: Int, clipboard: ClipboardManager, context: Context, service: ClipboardService) {
-        // Быстрая проверка без блокировки
+    suspend fun start(ip: String, serverPort: Int, clipboard: ClipboardManager, context: Context, service: ClipboardService) {
         if (isRunning) return
 
         synchronized(this) {
-            // Двойная проверка внутри блока
             if (isRunning) return
 
             try {
-                engine = embeddedServer(Netty, host = ip, port = port) {
+                val keyStore = createSslKeyStore(context)
+
+                engine = embeddedServer(
+                    factory = Netty,
+                    configure = {
+                        sslConnector(
+                            keyStore = keyStore,
+                            keyAlias = "sampleAlias",
+                            keyStorePassword = { "123456".toCharArray() },
+                            privateKeyPassword = { "foobar".toCharArray() }
+                        ) {
+                            host = ip
+                            port = serverPort
+                        }
+                    }
+                ) {
                     install(ContentNegotiation) {
-                        json(Json { ignoreUnknownKeys = true })
+                        json(Json {
+                            prettyPrint = true
+                            isLenient = true
+                        })
                     }
                     install(PartialContent)
 
@@ -104,7 +123,7 @@ class ClipboardServer {
                                 val bytes = Base64.getDecoder().decode(request.data)
                                 val tempFile = File(context.cacheDir, "temp_${System.currentTimeMillis()}")
                                 tempFile.writeBytes(bytes)
-                                val uuid = service.addFile(tempFile)
+                                val uuid = service.addFile(tempFile, request.name)
                                 call.respond(mapOf("uuid" to uuid, "name" to request.name))
                             } catch (e: Exception) {
                                 call.respondText("Upload error: ${e.message}", status = HttpStatusCode.InternalServerError)
@@ -117,10 +136,11 @@ class ClipboardServer {
                             if (deleted) call.respondText("OK") else call.respondText("Not found", status = HttpStatusCode.NotFound)
                         }
                     }
-                }.apply { start(wait = false) }
+                }.start(wait = false)
 
+                // mDNS registration
                 mdnsRegistrar = MdnsRegistrar(context).apply {
-                    register("my-phone", port = port)
+                    register("my-phone", port = serverPort)
                 }
 
                 isRunning = true
@@ -133,7 +153,7 @@ class ClipboardServer {
 
     fun stop() {
         synchronized(this) {
-            engine?.stop(1000, 1000)
+            engine?.stop(1000L, 1000L, TimeUnit.MILLISECONDS)
             engine = null
             mdnsRegistrar?.unregister()
             mdnsRegistrar = null

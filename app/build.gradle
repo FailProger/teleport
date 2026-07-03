@@ -14,8 +14,6 @@ android {
         minSdk 26
         versionCode 1
         versionName "1.0"
-
-        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -70,6 +68,10 @@ dependencies {
     implementation "io.ktor:ktor-server-content-negotiation"
     implementation "io.ktor:ktor-serialization-kotlinx-json"
     implementation "io.ktor:ktor-server-partial-content"
+    implementation "io.ktor:ktor-network-tls-certificates"
+    
+    implementation 'org.bouncycastle:bcprov-jdk15on:1.70'
+    implementation 'org.bouncycastle:bcpkix-jdk15on:1.70'
 
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
     implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0"
